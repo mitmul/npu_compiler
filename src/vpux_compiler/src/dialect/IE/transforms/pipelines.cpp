@@ -207,6 +207,10 @@ void vpux::IE::buildInitialTransformationsPipeline(mlir::OpPassManager& pm, cons
     pm.addPass(IE::createFuseColorConversionPass(log));
     pm.addPass(IE::createEltwiseFakeQuantizeFusionPass(log));
     pm.addPass(IE::createUnrollTensorIteratorPass(log));
+    // TensorIterator/Scan expansion can clone tensor/arithmetic helper ops while preserving
+    // their primary locations. Normalize those duplicated locations immediately after unrolling
+    // so later full location verification does not fail on the expanded control-flow body.
+    pm.addPass(IE::createFixDynamicOpsLocationsPass(log));
     pm.addPass(IE::createNormalizeL2FusionPass(log));
     pm.addPass(IE::createMVNFusionPass(log));
     if (options.enableConvertToReduceSquare) {

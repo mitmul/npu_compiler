@@ -259,6 +259,7 @@ void vpux::IE::arch50xx::buildDefaultHWPipeline(mlir::OpPassManager& pm, const I
     IE::buildReorderFakeQuantizePipeline(pm, IE::ReorderFakeQuantizeOptions(options), log);
 
     // All locations unique with full verification after each pass to this point
+    pm.addPass(IE::createFixDynamicOpsLocationsPass(log));
     pm.addPass(locverif::createStopLocationVerifierPass(log));
     pm.addPass(mlir::createCanonicalizerPass(grc));
     if (options.enableOptimizeScaleShiftToDWConv) {

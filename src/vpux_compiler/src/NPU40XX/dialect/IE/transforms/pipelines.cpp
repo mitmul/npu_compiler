@@ -227,6 +227,10 @@ void vpux::IE::arch40xx::buildDefaultHWPipeline(mlir::OpPassManager& pm, const I
     IE::buildConvertToConvolutionPipeline(pm, log);
     IE::buildReorderFakeQuantizePipeline(pm, IE::ReorderFakeQuantizeOptions(options), log);
 
+    // Run a final duplicate-location cleanup before the compiler's full location verification.
+    // TensorIterator/Scan expansion and follow-up canonicalizations may still leave duplicated
+    // tensor/arithmetic helper locations by this point.
+    pm.addPass(IE::createFixDynamicOpsLocationsPass(log));
     pm.addPass(locverif::createStopLocationVerifierPass(log));
     pm.addPass(mlir::createCanonicalizerPass(grc));
     if (options.enableOptimizeScaleShiftToDWConv) {
