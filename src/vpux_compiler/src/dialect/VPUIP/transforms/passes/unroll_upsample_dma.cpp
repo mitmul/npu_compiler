@@ -111,7 +111,7 @@ mlir::LogicalResult UpsamplingDMARewriter::matchAndRewrite(VPUIP::UpsamplingDMAO
     rewriter.setInsertionPointAfter(vpurtTask);
 
     auto inType = mlir::cast<vpux::NDTypeInterface>(upsamplingDMAOp.getInput().getType());
-    Byte elemTypeSize = inType.getElemTypeSize();
+    Byte elemTypeSize = alignMemSize(inType.getElemTypeSize(), Byte(1)).to<Byte>();
 
     bool inputIsCst = false;
     auto srcDeclBuff = upsamplingDMAOp.getInput().getDefiningOp<VPURT::DeclareBufferOp>();
@@ -145,7 +145,7 @@ mlir::LogicalResult UpsamplingDMARewriter::matchAndRewrite(VPUIP::UpsamplingDMAO
     const auto dmaMaxLength = dmaEngineLimits.getMaxLength();
     const auto dmaMaxNumPlanes = dmaEngineLimits.getMaxNumPlanes();
 
-    auto fullCopySize = static_cast<Byte>(getCompactSize(upsamplingDMAOp.getInput()));
+    auto fullCopySize = alignMemSize(getCompactSize(upsamplingDMAOp.getInput()), Byte(1)).to<Byte>();
     auto numberDMAsPlanesRestriction = divUp(totalNumPlane, dmaMaxNumPlanes);
     auto numberDMAsSizeRestriction = divUp(fullCopySize.count(), dmaMaxLength);
     auto numberDMAs = std::max(numberDMAsPlanesRestriction, numberDMAsSizeRestriction);

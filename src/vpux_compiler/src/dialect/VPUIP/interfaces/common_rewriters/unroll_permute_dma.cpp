@@ -482,7 +482,7 @@ mlir::LogicalResult MultiClusterPermuteDMARewriter::unrollSegmentedOrOverlappedO
     auto mergedOutputShape = VPUIP::getPermuteDMAOutputShape(inputType, outputType, memPerm, _log).value();
     auto mergedMemPerm = VPUIP::getPermuteDMAMergedMemPerm(inputType, memPerm);
     auto dmaDescriptorGenerator = VPUIP::PermuteDmaDescriptorGenerator(ctx, mergedMemPerm, _log);
-    auto elemTypeSize = Byte(inputType.getElemTypeSize());
+    auto elemTypeSize = alignMemSize(inputType.getElemTypeSize(), Byte(1)).to<Byte>();
 
     // calculate the dma descriptors and ddr offsets
     SmallVector<VPUIP::DMADescriptorAttr> subDmaDescriptors;
@@ -609,7 +609,7 @@ mlir::LogicalResult MultiClusterPermuteDMARewriter::unrollDuplicatedOutput(VPUIP
     auto mergedOutputShape = VPUIP::getPermuteDMAOutputShape(inputType, outputType, memPerm, _log).value();
     auto mergedMemPerm = VPUIP::getPermuteDMAMergedMemPerm(inputType, memPerm);
     auto dmaDescriptorGenerator = VPUIP::PermuteDmaDescriptorGenerator(ctx, mergedMemPerm, _log);
-    auto elemTypeSize = Byte(inputType.getElemTypeSize());
+    auto elemTypeSize = alignMemSize(inputType.getElemTypeSize(), Byte(1)).to<Byte>();
 
     // calculate the dma descriptor
     VPUIP::DMADescriptorAttr subDmaDescriptor =
@@ -688,7 +688,7 @@ mlir::LogicalResult MultiClusterPermuteDMARewriter::unrollDuplicatedInputAndOutp
     auto mergedOutputShape = VPUIP::getPermuteDMAOutputShape(inputType, outputType, memPerm, _log).value();
     auto mergedMemPerm = VPUIP::getPermuteDMAMergedMemPerm(inputType, memPerm);
     auto dmaDescriptorGenerator = VPUIP::PermuteDmaDescriptorGenerator(ctx, mergedMemPerm, _log);
-    auto elemTypeSize = Byte(inputType.getElemTypeSize());
+    auto elemTypeSize = alignMemSize(inputType.getElemTypeSize(), Byte(1)).to<Byte>();
 
     // calculate the dma descriptor
     VPUIP::DMADescriptorAttr subDmaDescriptor =
@@ -750,7 +750,7 @@ mlir::LogicalResult MultiClusterPermuteDMARewriter::unrollDuplicatedInput(VPUIP:
     auto mergedOutputShape = VPUIP::getPermuteDMAOutputShape(inputType, outputType, memPerm, _log).value();
     auto mergedMemPerm = VPUIP::getPermuteDMAMergedMemPerm(inputType, memPerm);
     auto dmaDescriptorGenerator = VPUIP::PermuteDmaDescriptorGenerator(ctx, mergedMemPerm, _log);
-    auto elemTypeSize = Byte(inputType.getElemTypeSize());
+    auto elemTypeSize = alignMemSize(inputType.getElemTypeSize(), Byte(1)).to<Byte>();
 
     // calculate the dma descriptor
     VPUIP::DMADescriptorAttr subDmaDescriptor =

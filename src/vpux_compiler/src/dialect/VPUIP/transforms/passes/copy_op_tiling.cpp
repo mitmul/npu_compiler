@@ -34,7 +34,7 @@ Byte getDmaSize(VPUIP::CopyOp copyOp) {
     VPUX_THROW_UNLESS(inputShape == outputShape,
                       "CopyOpTiling: Copy node's input and output have different shapes: {0} vs {1}", inputShape,
                       outputShape);
-    return static_cast<Byte>(getCompactSize(copyOp.getInput()));
+    return alignMemSize(getCompactSize(copyOp.getInput()), Byte(1)).to<Byte>();
 }
 
 bool isLegalCopyOp(VPUIP::CopyOp copyOp) {

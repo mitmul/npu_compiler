@@ -26,7 +26,7 @@ using namespace vpux;
 namespace {
 
 mlir::LogicalResult verifyTensorSize(config::ArchKind arch, mlir::Location loc, mlir::Value tensor) {
-    const auto size = static_cast<Byte>(getCompactSize(tensor));
+    const auto size = alignMemSize(getCompactSize(tensor), Byte(1)).to<Byte>();
 
     auto maxTransferSize = VPUIP::DMA::getEngineLimits(arch).getTransferLimits().max();
 
@@ -794,11 +794,11 @@ size_t vpux::VPUIP::UpsamplingDMAOp::getOperationCycleCost(std::shared_ptr<VPUNN
 
 mlir::LogicalResult vpux::VPUIP::SyncDMAOp::verify() {
     auto loc = getLoc();
-    const auto inSize = static_cast<Byte>(getCompactSize(getInput()));
+    const auto inSize = alignMemSize(getCompactSize(getInput()), Byte(1)).to<Byte>();
     if (inSize.count() != 0) {
         return errorAt(loc, "input size should be zero {0}", inSize);
     }
-    const auto outSize = static_cast<Byte>(getCompactSize(getResult()));
+    const auto outSize = alignMemSize(getCompactSize(getResult()), Byte(1)).to<Byte>();
     if (outSize.count() != 0) {
         return errorAt(loc, "output size should be zero {0}", outSize);
     }

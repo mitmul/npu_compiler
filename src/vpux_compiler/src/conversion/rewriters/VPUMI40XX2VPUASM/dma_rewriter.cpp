@@ -111,8 +111,8 @@ VPUIP::DMADescriptorAttr NNDMARewriter::getDmaDescriptorAttr(VPUMI40XX::NNDMAOp 
 
         } else if (outputTransferRank == 2) {
             // 2D to 3D transaction
-            auto inputElemTypeSize = vpux::Byte(vpux::getElemTypeSize(inputType)).count();
-            auto outputElemTypeSize = vpux::Byte(vpux::getElemTypeSize(outputType)).count();
+            auto inputElemTypeSize = alignMemSize(vpux::getElemTypeSize(inputType), Byte(1)).to<Byte>().count();
+            auto outputElemTypeSize = alignMemSize(vpux::getElemTypeSize(outputType), Byte(1)).to<Byte>().count();
 
             dstPlaneStride = reducedDimsOutput.strides[0];
 

@@ -58,7 +58,7 @@ int64_t VPUIP::SparsityCompressionAttr::getNumElemsInRange(int64_t startIdx, int
 }
 
 Byte VPUIP::SparsityCompressionAttr::getAllocSize(mlir::Type elemType) const {
-    const auto elemByteSize = getElemTypeSize(elemType).to<Byte>().count();
+    const auto elemByteSize = alignMemSize(getElemTypeSize(elemType), Byte(1)).to<Byte>().count();
     const int64_t alignment = (getAlignment() != nullptr) ? getAlignment().getInt() : 1;
     const auto numElems = getNumElems().getValues<int64_t>();
     int64_t totalAllocSize = 0;

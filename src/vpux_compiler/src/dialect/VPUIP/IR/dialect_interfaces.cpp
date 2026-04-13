@@ -429,7 +429,10 @@ CallOPPreInliner::ResourceDescriptor CallOPPreInliner::ResourceDescriptor::creat
                 }
                 size_t offset = declareOp.getByteOffset();
                 int64_t shapeSize = calcTotalShapeSize(ndType.getShape());
-                int64_t memorySize = shapeSize * getElemTypeSize(ndType.getElementType()).to<Byte>().count();
+                int64_t memorySize =
+                        alignMemSize(Bit(shapeSize * getElemTypeSize(ndType.getElementType()).count()), Byte(1))
+                                .to<Byte>()
+                                .count();
                 allocationsOffsetSize.emplace(offset, memorySize);
             }
         }
@@ -662,7 +665,10 @@ bool CallOPPreInliner::Dispatcher::CMXModifierForDeclareOp::applyDDR(VPURT::Decl
     auto opBytesOffset = op.getByteOffset();
     auto ndType = mlir::dyn_cast<vpux::NDTypeInterface>(op.getType());
     int64_t shapeSize = calcTotalShapeSize(ndType.getShape());
-    int64_t memorySize = shapeSize * getElemTypeSize(ndType.getElementType()).to<Byte>().count();
+    int64_t memorySize =
+            alignMemSize(Bit(shapeSize * getElemTypeSize(ndType.getElementType()).count()), Byte(1))
+                    .to<Byte>()
+                    .count();
     VPUX_THROW_WHEN(
             currentBatchedCallDDROffset + opBytesOffset + memorySize > maxDDRBytesAvailable,
             "Cannot substitute DDR offset: {0} by a new one: {1} as available memory range is limited by: {2} bytes."

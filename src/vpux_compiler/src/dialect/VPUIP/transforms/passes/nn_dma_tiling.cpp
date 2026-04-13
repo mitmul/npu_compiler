@@ -76,7 +76,7 @@ Byte getDmaSize(VPUIP::NNDMAOp nndmaOp) {
         return std::max({dataSize, sparsityMapSize, seTableSize});
     }
 
-    return static_cast<Byte>(getCompactSize(nndmaOp.getInput()));
+    return alignMemSize(getCompactSize(nndmaOp.getInput()), Byte(1)).to<Byte>();
 }
 
 void SplitNNDMARewriter::createTiles(VPUIP::NNDMAOp nndmaOp, mlir::PatternRewriter& rewriter, Logger log) const {

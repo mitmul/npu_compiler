@@ -7,13 +7,13 @@
 
 #pragma once
 
+#include "intel_npu/npu_private_properties.hpp"
 #include <string_view>
 
 namespace ov {
 namespace intel_npu {
 namespace Platform {
 constexpr std::string_view NPU5000 = "5000";
-constexpr std::string_view NPU5020 = "5020";
 }  // namespace Platform
 }  // namespace intel_npu
 }  // namespace ov

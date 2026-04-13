@@ -187,7 +187,7 @@ mlir::LogicalResult MultiClusterPerAxisTileDMARewriter::unrollSegmentedOrOverlap
 
         Byte ddrOffset{declBuff.getByteOffset()};
         ddrOffset += perClusterShapeOffsets[clusterId][Dim(tilingAxis)] *
-                     static_cast<Byte>(newType.getStrides()[Dim(tilingAxis)]);
+                     alignMemSize(newType.getStrides()[Dim(tilingAxis)], Byte(1)).to<Byte>();
 
         auto section = declBuff.getSection();
         auto sectionIndex = declBuff.getSectionIndex();
@@ -211,7 +211,7 @@ mlir::LogicalResult MultiClusterPerAxisTileDMARewriter::unrollSegmentedOrOverlap
                       "TilePerAxis expand axis '{0}' should not be the same as tiling axis '{1}'", padAxis.value(),
                       tilingAxis);
 
-    auto elemTypeSize = Byte(inputType.getElemTypeSize());
+    auto elemTypeSize = alignMemSize(inputType.getElemTypeSize(), Byte(1)).to<Byte>();
     auto dmaDescriptorGenerator = VPUIP::PerAxisTileDmaDescriptorGenerator(ctx, _log);
 
     const auto tileType = [&](vpux::NDTypeInterface type) {
@@ -305,7 +305,7 @@ mlir::LogicalResult MultiClusterPerAxisTileDMARewriter::unrollDuplicated(VPUIP::
 
     DMADescriptorAttr dmaDescriptorAttr;
     if (_useDMADescriptorAttr) {
-        auto elemTypeSize = Byte(inputType.getElemTypeSize());
+        auto elemTypeSize = alignMemSize(inputType.getElemTypeSize(), Byte(1)).to<Byte>();
         auto mergedShapes = VPUIP::getPerAxisTileDMAMergedShape(inputType, outputType, axis.value(), tiles.value());
         auto dmaDescriptorGenerator = VPUIP::PerAxisTileDmaDescriptorGenerator(ctx, _log);
         dmaDescriptorAttr = dmaDescriptorGenerator.generate(mergedShapes.first, mergedShapes.second, tiles.value(),

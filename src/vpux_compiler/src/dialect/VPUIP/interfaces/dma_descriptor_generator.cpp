@@ -178,7 +178,7 @@ VPUIP::DMADescriptorAttr vpux::VPUIP::DepthToSpaceDmaDescriptorGenerator::genera
     auto isLegalType = (inOrder == DimsOrder::NHWC && outOrder == DimsOrder::NHWC);
     VPUX_THROW_UNLESS(isLegalType, "Unsupported layout: input={0} and output={1}.", inOrder, outOrder);
 
-    const auto elemTypeByteSize = Byte(inType.getElemTypeSize()).count();
+    const auto elemTypeByteSize = alignMemSize(inType.getElemTypeSize(), Byte(1)).to<Byte>().count();
 
     const auto inputH = inShape[Dims4D::Act::H];
     const auto inputW = inShape[Dims4D::Act::W];
@@ -246,7 +246,7 @@ VPUIP::DMADescriptorAttr vpux::VPUIP::SpaceToDepthDmaDescriptorGenerator::genera
                        (inOrder == DimsOrder::NCHW && outOrder == DimsOrder::NHWC);
     VPUX_THROW_UNLESS(isLegalType, "Unsupported layout: input={0} and output={1}.", inOrder, outOrder);
 
-    const auto elemTypeSize = Byte(inType.getElemTypeSize()).count();
+    const auto elemTypeSize = alignMemSize(inType.getElemTypeSize(), Byte(1)).to<Byte>().count();
     const auto inShape = inType.getShape();
     const auto outShape = outType.getShape();
 
@@ -445,6 +445,8 @@ VPUIP::DMADescriptorAttr vpux::VPUIP::ExpandDmaDescriptorGenerator::generate(vpu
                                  }),
                     "ExpandDMA don't support padding at begin!");
 
+    VPUX_THROW_UNLESS(elemTypeSize > 0, "Invalid element size {0}", elemTypeSize);
+
     auto padEnd = parseIntArrayAttr<int64_t>(padsEnd);
     const auto nonZeroAxisPredicate = [](const int64_t dim) -> bool {
         return dim > 0;
@@ -469,14 +471,18 @@ VPUIP::DMADescriptorAttr vpux::VPUIP::ExpandDmaDescriptorGenerator::generate(vpu
     auto getStrideOnPaddingDim = [&](NDTypeInterface type, const DimsOrder& order,
                                      const int64_t paddingDimSize) -> int64_t {
         const auto higherDim = isHighestDim ? order.dimAt(padEndAxisPos - 1) : order.dimAt(padEndAxisPos);
-        return isHighestDim ? type.getStrides()[Dim(higherDim)].to<Byte>().count()
-                            : type.getStrides()[Dim(higherDim)].to<Byte>().count() * paddingDimSize;
+        const auto strideInBytes = alignMemSize(type.getStrides()[Dim(higherDim)], Byte(1)).to<Byte>().count();
+        return isHighestDim ? strideInBytes : strideInBytes * paddingDimSize;
     };
 
     const auto inPaddingStride = getStrideOnPaddingDim(inType, inOrder, inputPaddingDimSize);
 
-    const auto lowerDimByteSize = inputPaddingDimSize * totalLowerDimSize * elemTypeSize;
-    const auto totalTrasferSize = inType.getShape().totalSize() * elemTypeSize;
+    const auto lowerDimByteSize = alignMemSize(Bit(inputPaddingDimSize * totalLowerDimSize * elemTypeSize), Byte(1))
+                                          .to<Byte>()
+                                          .count();
+    const auto totalTrasferSize = alignMemSize(Bit(inType.getShape().totalSize() * elemTypeSize), Byte(1))
+                                          .to<Byte>()
+                                          .count();
 
     // If source buffer is compact, source width and stride should be set as the size of the whole transfer,
     // otherwise there might performance penalties.

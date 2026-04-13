@@ -125,7 +125,8 @@ public:
     MemSize(const MemSize<OTHER>& size, require_t<details::HasMemMultiplier<TYPE, OTHER>>* = nullptr) {
         constexpr auto mult = MemMultiplier<TYPE, OTHER>::value;
 
-        VPUX_THROW_UNLESS(size.count() % mult == 0, "Can't convert {0} {1} to {2}", size.count(), OTHER, TYPE);
+        VPUX_THROW_UNLESS(size.count() % mult == 0, "[patched] Can't convert {0} {1} to {2}", size.count(), OTHER,
+                          TYPE);
         _size = size.count() / mult;
     }
 

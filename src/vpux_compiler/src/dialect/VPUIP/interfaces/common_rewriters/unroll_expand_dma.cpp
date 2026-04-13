@@ -73,7 +73,7 @@ void SingleClusterExpandDMARewriter::createTilesForLargeSize(VPUIP::ExpandDMAOp 
                       "ExpandDMAOpTiling: found shape {0} which is not supported yet (only 4D tensors are)",
                       origInputShape);
 
-    const auto fullCopySize = static_cast<Byte>(getCompactSize(origOp.getInput()));
+    const auto fullCopySize = alignMemSize(getCompactSize(origOp.getInput()), Byte(1)).to<Byte>();
     // Always split by the first non-batch dimension, regardless the layout
     // NCHW - C, NHWC - H, NWHC - W
     const auto inOrder = DimsOrder::fromValue(origOp.getInput());
@@ -111,7 +111,9 @@ void SingleClusterExpandDMARewriter::createTilesForLargeSize(VPUIP::ExpandDMAOp 
     Byte outputOffset{outputDeclBuff.getByteOffset()};
 
     const auto expandInputType = mlir::cast<vpux::NDTypeInterface>(origOp.getInput().getType());
-    const Byte elemTypeSize = expandInputType.getElemTypeSize();
+    const auto inputElemTypeSizeBits = expandInputType.getElemTypeSize().count();
+    const auto outputElemTypeSizeBits =
+            mlir::cast<vpux::NDTypeInterface>(outputDeclBuff.getType()).getElemTypeSize().count();
 
     auto vpurtTask = origOp->getParentOfType<VPURT::TaskOp>();
     rewriter.setInsertionPointAfter(vpurtTask);
@@ -134,21 +136,21 @@ void SingleClusterExpandDMARewriter::createTilesForLargeSize(VPUIP::ExpandDMAOp 
         auto inputNewBuffer = VPURT::createOp<VPURT::DeclareBufferOp>(
                 rewriter, inputInsertionPoint, tileLoc, inputNewType, inputDeclBuff.getSection(), inputOffset.count());
         inputInsertionPoint = inputNewBuffer.getResult().getDefiningOp();
-        inputOffset += Byte(currentTileInShape.totalSize() * elemTypeSize.count());
+        inputOffset += alignMemSize(Bit(currentTileInShape.totalSize() * inputElemTypeSizeBits), Byte(1)).to<Byte>();
 
         // Create new output buffer
         auto outputNewBuffer = VPURT::createOp<VPURT::DeclareBufferOp>(
                 rewriter, outputInsertionPoint, tileLoc, outputDeclBuff.getType(), outputDeclBuff.getSection(),
                 outputOffset.count());
         outputInsertionPoint = outputNewBuffer.getResult().getDefiningOp();
-        outputOffset += Byte(currentTileOutShape.totalSize() * elemTypeSize.count());
+        outputOffset += alignMemSize(Bit(currentTileOutShape.totalSize() * outputElemTypeSizeBits), Byte(1)).to<Byte>();
 
         // Create Descriptor
         auto expandInType = mlir::dyn_cast<vpux::NDTypeInterface>(origOp.getInput().getType());
         auto expandOutType = mlir::dyn_cast<vpux::NDTypeInterface>(origOp.getOutput().getType());
         auto dmaDescriptor = dmaDescriptorGenerator.generate(expandInType.changeShape(currentTileInShape),
                                                              expandOutType, origOp.getPadsBeginAttr(),
-                                                             origOp.getPadsEndAttr(), elemTypeSize.count());
+                                                             origOp.getPadsEndAttr(), inputElemTypeSizeBits);
 
         // Create tile ExpandDMAOp
         auto newDMAPort = tileIdx % _dmaPortCount;
@@ -175,7 +177,7 @@ mlir::LogicalResult SingleClusterExpandDMARewriter::unrollSingleTile(
         mlir::PatternRewriter& rewriter) const {
     _log.trace("ExpandDMA's result is not DistributedBufferType");
 
-    const auto dmaSize = static_cast<Byte>(getCompactSize(expandDmaOp.getInput()));
+    const auto dmaSize = alignMemSize(getCompactSize(expandDmaOp.getInput()), Byte(1)).to<Byte>();
     const auto& dmaEngineLimits = VPUIP::DMA::getEngineLimits(config::getArch(expandDmaOp));
     const auto dmaMaxLength = dmaEngineLimits.getMaxLength();
     if (dmaSize > Byte(dmaMaxLength)) {
@@ -187,9 +189,9 @@ mlir::LogicalResult SingleClusterExpandDMARewriter::unrollSingleTile(
 
     auto expandInType = mlir::dyn_cast<vpux::NDTypeInterface>(expandDmaOp.getInput().getType());
     auto expandOutType = mlir::dyn_cast<vpux::NDTypeInterface>(expandDmaOp.getOutput().getType());
-    Byte elemTypeSize = expandInType.getElemTypeSize();
+    const auto elemTypeSizeBits = expandInType.getElemTypeSize().count();
     auto dmaDescriptor = dmaDescriptorGenerator.generate(expandInType, expandOutType, expandDmaOp.getPadsBeginAttr(),
-                                                         expandDmaOp.getPadsEndAttr(), elemTypeSize.count());
+                                                         expandDmaOp.getPadsEndAttr(), elemTypeSizeBits);
     rewriter.replaceOpWithNewOp<VPUIP::ExpandDMAOp>(
             expandDmaOp, expandDmaOp.getInput(), expandDmaOp.getOutputBuff(), expandDmaOp.getPadsBeginAttr(),
             expandDmaOp.getPadsEndAttr(), dmaDescriptor, vpux::getIntAttr(rewriter, 0), expandDmaOp.getIsOutOfOrder(),
@@ -309,7 +311,8 @@ void MultiClusterExpandDMARewriter::unrollSegmentedOrOverlapped(
         const auto tilingScheme = parseIntArrayAttr<int64_t>(distributionAttr.getNumTiles());
         const auto axis = vpux::VPU::getDistributedTilingAxis(tilingScheme);
 
-        ddrOffset += perClusterShapeOffsets[clusterId][Dim(axis)] * static_cast<Byte>(newType.getStrides()[Dim(axis)]);
+        ddrOffset += perClusterShapeOffsets[clusterId][Dim(axis)] *
+                     alignMemSize(newType.getStrides()[Dim(axis)], Byte(1)).to<Byte>();
 
         auto section = declBuff.getSection();
         auto sectionIndex = declBuff.getSectionIndex();
@@ -331,7 +334,7 @@ void MultiClusterExpandDMARewriter::unrollSegmentedOrOverlapped(
 
     const auto inTypes = tileType(inputType);
     const auto outTypes = tileType(outputType);
-    Byte elemTypeSize = inputType.getElemTypeSize();
+    const auto elemTypeSizeBits = inputType.getElemTypeSize().count();
     for (int64_t clusterId = 0; clusterId < numClusters; ++clusterId) {
         const auto newInputType = inTypes[clusterId];
         const auto newOutType = outTypes[clusterId];
@@ -346,7 +349,7 @@ void MultiClusterExpandDMARewriter::unrollSegmentedOrOverlapped(
 
         const auto newLoc = appendLoc(loc, "cluster_{0}", clusterId);
         auto dmaDescriptor = dmaDescriptorGenerator.generate(newInputType, newOutType, expandDmaOp.getPadsBeginAttr(),
-                                                             expandDmaOp.getPadsEndAttr(), elemTypeSize.count());
+                                                             expandDmaOp.getPadsEndAttr(), elemTypeSizeBits);
         auto newDMAPort = clusterId % _dmaPortCount;
         auto newExpandDMAOp = VPURT::wrapIntoTaskOp<VPUIP::ExpandDMAOp>(
                 rewriter, vpurtTask.getWaitBarriers(), vpurtTask.getUpdateBarriers(), newLoc, inputBuffer, outBuffer,
@@ -383,9 +386,9 @@ void MultiClusterExpandDMARewriter::unrollDuplicated(mlir::Location loc, VPUIP::
     const auto newLoc = appendLoc(loc, "broadcast_copy_to_CMX[{0},{1}]", clusters.front(), clusters.back());
     auto expandInType = mlir::dyn_cast<vpux::NDTypeInterface>(expandDmaOp.getInput().getType());
     auto expandOutType = mlir::dyn_cast<vpux::NDTypeInterface>(expandDmaOp.getOutput().getType());
-    Byte elemTypeSize = expandInType.getElemTypeSize();
+    const auto elemTypeSizeBits = expandInType.getElemTypeSize().count();
     auto dmaDescriptor = dmaDescriptorGenerator.generate(expandInType, expandOutType, expandDmaOp.getPadsBeginAttr(),
-                                                         expandDmaOp.getPadsEndAttr(), elemTypeSize.count());
+                                                         expandDmaOp.getPadsEndAttr(), elemTypeSizeBits);
     const auto newExpandDMA = VPURT::wrapIntoTaskOp<VPUIP::ExpandDMAOp>(
             rewriter, vpurtTask.getWaitBarriers(), vpurtTask.getUpdateBarriers(), newLoc, input, newCMXBuffer,
             expandDmaOp.getPadsBeginAttr(), expandDmaOp.getPadsEndAttr(), dmaDescriptor,
